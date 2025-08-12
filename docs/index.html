@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="./style.css">
+        <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+        <script type="importmap">
+            {
+                "imports": {
+                    "vue": "https://unpkg.com/vue@3/dist/vue.esm-browser.js",
+                    "control" : "./lib/control.js",
+                    "dataset" : "./lib/dataset.js"
+                }
+            }
+        </script>
+    </head>
+    <body>
+        <main id="app">
+            <section id="item-list">
+                <div class="list-item" v-for="item in items.getList(filterKey, pinnedOnly, true)" :data-id="item.id" :data-pinned="item.pinned" @touchmove="itemPinning">
+                    <p class="item-genre" :data-genre="item.genre">{{names.genre[item.genre]}}</p>
+                    <div class="item-details">
+                        <p class="item-name">{{item.name}}</p>
+                        <dl class="item-data">
+                            <div class="price">
+                                <dt>販売価格</dt>
+                                <dd><span class="rarity" data-rank="3">S</span> {{item.price.s}}</dd>
+                                <dd><span class="rarity" data-rank="2">A</span> {{item.price.a}}</dd>
+                            </div>
+                            <div>
+                                <dt>使用素材</dt>
+                                <dd><span class="rarity" :data-rank="material.getRank(item.material.primary.id)">{{material.getRarity(item.material.primary.id)}}</span>
+                                    {{material.getName(item.material.primary.id)}} ✕ {{item.material.primary.amount}}</dd>
+                                <dd><span class="rarity" :data-rank="material.getRank(item.material.secondary.id)">{{material.getRarity(item.material.secondary.id)}}</span>
+                                    {{material.getName(item.material.secondary.id)}} ✕ {{item.material.secondary.amount}}</dd>
+                            </div>
+                        </dl>
+                        <dl class="material-data">
+                            <div>
+                                <dd v-for="(data, key) in area.getNameFromMaterial(item.material.primary.id)" :data-area="data">{{data}}</dd>
+                            </div>
+                            <div>
+                                <dd :data-currency="material.getCurrency(item.material.primary.id)">{{names.currency[material.getCurrency(item.material.primary.id)]}}(5)で購入</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+            </section>
+            <footer id="controls">
+                <div id="control-buttons">
+                    <button id="toggle-filter-menu" data-type="filter" @click="toggleMenuDisplay">
+                        フィルター
+                    </button>
+                    <button id="toggle-display-green">
+                        ピン緑
+                    </button>
+                    <button id="toggle-display-red">
+                        ピン赤
+                    </button>
+                    <button id="toggle-sort-menu" data-type="sort" @click="toggleMenuDisplay">
+                        ソート
+                    </button>
+                </div>
+            </footer>
+            <!--
+            <fieldset id="selector">
+                <legend>Control</legend>
+                <p><label v-for="(name, key) in names.genre"><input type="checkbox" :value="true" v-model="filterKey[key]" :checked="filterKey[key]">{{name}}</label></p>
+                <p><label><input type="radio" name="pinned" v-model="pinnedOnly" :value="true">選択済みのみ</label><label><input type="radio" name="pinned" v-model="pinnedOnly" :value="false">全て</label></p>
+                <details style="display: none;">
+                    <summary>選択済みリスト</summary>
+                    <ul>
+                        <li v-for="id of pinned.toSorted((a,b) => a > b)">{{id}}</li>
+                    </ul>
+                </details>
+            </fieldset>
+            <button id="display-mode" :data-pinned="false">
+                <span>全</span><span>選</span>
+            </button>
+            -->
+            <dialog id="filter-menu">
+                <fieldset class="list-field" v-if="menuState.filter">
+                    <legend>絞り込みメニュー</legend>
+                    <dl>
+                        <dt>素材入手エリアで絞る</dt>
+                        <div>
+                            <dd v-for="(val, key) of names.area"><label><input type="checkbox">{{ val }}</label></dd>
+                        </div>
+                        <dt>アイテム区分で絞る</dt>
+                        <div>
+                            <dd v-for="(val, key) of names.genre"><label><input type="checkbox" v-model="filterKey[key]">{{ val }}</label></dd>
+                        </div>
+                    </dl>
+                    <button class="reset" @click="clearFilterKey()">全てリセット</button>
+                </fieldset>
+            </dialog>
+            <dialog id="sort-menu">
+                <fieldset class="list-field" v-if="menuState.sort">
+                    <legend>表示順序メニュー</legend>
+                    <aside>
+                        <p>デフォルトは価格降順でソートされます</p>
+                    </aside>
+                    <dl>
+                        <dt>第一条件</dt>
+                        <div>
+                            <dd><label><input type="radio" name="sort-price" value="decend" checked="checked">価格降順</label>
+                                <label><input type="radio" name="sort-price" value="ascend">価格昇順</label></dd>
+                        </div>
+                        <div>
+                            <dd><label><input type="radio" name="sort-area-decend">エリア降順</label>
+                                <label><input type="radio" name="sort-area-ascend">エリア昇順</label>
+                                <label><input type="radio" name="sort-area-disable">なし</label></dd>
+                            <dd><label><input type="radio" name="sort-genre-decend">分類降順</label>
+                                <label><input type="radio" name="sort-genre-ascend">分類昇順</label>
+                                <label><input type="radio" name="sort-genre-ascend">なし</label></dd>
+                        </div>
+                    </dl>
+                    <button class="reset">全てリセット</button>
+                </fieldset>
+            </dialog>
+        </main>
+        <script type="module">
+            import { createApp, ref, onMounted, onUpdated } from 'vue'
+            //import { pinControl } from 'control'
+            import { names, item, material, area } from 'dataset'
+            
+            await Promise.all([item.loadData(), material.loadData(), area.loadData()])
+
+            console.log('app create')
+            createApp({
+                setup() {
+                    const items = ref(item)
+                    const menuState = ref({filter: false, sort: false})
+                    const filterKey = ref(new Array(names.genre.length))
+                    filterKey.value.fill(false)
+                    const pinned = ref([])
+                    const pinnedOnly = ref(false)
+
+                    function itemPinning(e) {
+                        console.log(e)
+                        const element = e.currentTarget
+                        const itemId = Number(e.currentTarget.dataset.id)
+                        const exist = pinned.value.findIndex(e => e == itemId)
+                        if(exist === -1) {
+                            pinned.value.push(itemId)
+                            item.togglePin(itemId, true)
+                        } else {
+                            pinned.value.splice(exist, 1)
+                            item.togglePin(itemId, false)
+                        }
+                    }
+
+                    function toggleMenuDisplay(event) {
+                        const type = event.currentTarget.dataset.type
+                        menuState.value[type] = !menuState.value[type]
+                    }
+
+                    function clearFilterKey() {
+                        filterKey.value.fill(false)
+                    }
+                    
+                    onMounted(() => {
+                        const data = JSON.parse(localStorage.getItem('tekitoukan'))
+                        if(data) {
+                            pinned.value = data.pinned
+                            for(let e of data.pinned) {
+                                item.togglePin(e)
+                            }
+                        }
+                    })
+
+                    onUpdated(() => {
+                        
+                    })
+
+                    return {
+                        names, items, material, area,
+                        menuState, //pinControl,
+                        filterKey, pinned, pinnedOnly,
+                        toggleMenuDisplay, itemPinning, clearFilterKey,
+                        onMounted, onUpdated,
+                    }
+                }
+            }).mount('#app')
+        </script>
+    </body>
+</html>
